@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Road Guardian • Smart Hazard Analyzer</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet (Map) -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin=""
+    />
+    <script
+        src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""
+    ></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <style>
+        .blob {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(60px);
+            opacity: 0.6;
+            mix-blend-mode: screen;
+            animation: float 18s ease-in-out infinite;
+        }
+        .blob-1 {
+            background: #00f5a0;
+            width: 450px;
+            height: 450px;
+            top: -80px;
+            left: -60px;
+        }
+        .blob-2 {
+            background: #00d9f5;
+            width: 420px;
+            height: 420px;
+            bottom: -120px;
+            right: -40px;
+            animation-delay: -6s;
+        }
+        .blob-3 {
+            background: #ff4ecd;
+            width: 360px;
+            height: 360px;
+            top: 40%;
+            left: 55%;
+            animation-delay: -10s;
+        }
+        @keyframes float {
+            0%, 100% {
+                transform: translate3d(0, 0, 0) scale(1);
+            }
+            50% {
+                transform: translate3d(20px, -40px, 0) scale(1.08);
+            }
+        }
+
+        .glass {
+            background: rgba(10, 12, 28, 0.85);
+            border-radius: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow:
+                0 24px 80px rgba(0, 0, 0, 0.8),
+                0 0 0 1px rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(24px);
+        }
+
+        .dropzone-hover {
+            border-color: #22c55e !important;
+            box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.6);
+        }
+
+        #hazard-map {
+            height: 260px;
+        }
+        @media (min-width: 1024px) {
+            #hazard-map {
+                height: 340px;
+            }
+        }
+
+        html { scroll-behavior: smooth; }
+    </style>
+</head>
+
+<body class="min-h-screen bg-slate-950 text-slate-50 relative overflow-hidden">
+    <!-- Background blobs -->
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+
+    <div class="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950 to-slate-950/90 pointer-events-none"></div>
+
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        <!-- Header -->
+        <header class="flex items-center justify-between mb-8">
+            <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-2xl bg-emerald-500/10 border border-emerald-400/40 flex items-center justify-center">
+                    <svg id="logo-icon" class="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                        <path d="M4 12L9 5L15 5L20 12L15 19H9L4 12Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                        <circle cx="12" cy="12" r="2.2" stroke="currentColor" stroke-width="1.4" />
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-xs uppercase tracking-[0.2em] text-emerald-300/80">Hackathon Prototype</p>
+                    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight">
+                        Road Guardian <span class="text-emerald-400">AI</span>
+                    </h1>
+                </div>
+            </div>
+
+            <div class="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-300/80">
+                <span class="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse mr-1"></span>
+                Realtime • Vision · Maps · Insights
+            </div>
+        </header>
+
+        <!-- Error toast -->
+        {% if error %}
+        <div class="mb-4 glass border border-rose-500/40 bg-rose-900/40 text-xs text-rose-50 px-4 py-3 rounded-2xl flex items-start gap-3">
+            <span class="mt-0.5" data-lucide="alert-circle"></span>
+            <div>
+                <p class="font-semibold mb-1">Something went wrong</p>
+                <p>{{ error }}</p>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Hero / Upload -->
+        <section class="mb-8 sm:mb-10">
+            <div class="grid lg:grid-cols-3 gap-6 lg:gap-8 items-stretch">
+                <!-- Upload + Info -->
+                <div class="glass lg:col-span-2 p-4 sm:p-6 lg:p-7 flex flex-col gap-5">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl sm:text-2xl font-semibold tracking-tight flex items-center gap-2">
+                                Detect Road Hazards
+                                <span class="px-3 py-1 rounded-full text-xs font-mono bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
+                                    Gemini 2.5 Flash
+                                </span>
+                            </h2>
+                            <p class="mt-1 text-sm text-slate-300/80 max-w-xl">
+                                Upload any street / road image. The backend uses Google Gemini Vision with a strict JSON schema
+                                to return potholes, cracks, lighting issues and more.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.18em] text-slate-400">
+                            <span class="px-2.5 py-1 rounded-full bg-slate-900/70 border border-slate-700/60">
+                                Flask&nbsp;Backend
+                            </span>
+                            <span class="px-2.5 py-1 rounded-full bg-slate-900/70 border border-slate-700/60">
+                                GenAI&nbsp;API
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Upload Form (integrated with upload_file route) -->
+                    <form
+                        id="upload-form"
+                        class="mt-2 flex flex-col gap-4"
+                        action="{{ url_for('upload_file') }}"
+                        method="post"
+                        enctype="multipart/form-data"
+                    >
+                        <!-- Dropzone -->
+                        <label
+                            id="dropzone"
+                            class="relative border border-dashed border-slate-600/80 hover:border-emerald-400/80 transition-all
+                                   rounded-2xl px-4 sm:px-6 py-6 sm:py-8 cursor-pointer flex flex-col sm:flex-row gap-6 sm:gap-8"
+                        >
+                            <!-- Preview -->
+                            <div class="w-full sm:w-64 aspect-video bg-slate-950/80 rounded-xl overflow-hidden flex items-center justify-center border border-slate-700/70">
+                                <img
+                                    id="preview-image"
+                                    src=""
+                                    alt="Upload preview"
+                                    class="hidden w-full h-full object-cover"
+                                />
+                                <div id="preview-placeholder" class="flex flex-col items-center justify-center text-slate-500 text-xs gap-2 px-4 text-center">
+                                    <svg class="w-10 h-10 mb-1 opacity-80" viewBox="0 0 24 24" fill="none">
+                                        <path d="M4 17V7.5C4 6.11929 5.11929 5 6.5 5H13.5L18 9.5V17C18 18.3807 16.8807 19.5 15.5 19.5H6.5C5.11929 19.5 4 18.3807 4 17Z"
+                                              stroke="currentColor" stroke-width="1.3" />
+                                        <path d="M8.5 11.5L10.2 13.4C10.6 13.85 11.3 13.85 11.7 13.4L13.5 11.25C13.9 10.8 14.6 10.8 15 11.25L17 13.5"
+                                              stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                                        <circle cx="9" cy="9" r="1" fill="currentColor" />
+                                    </svg>
+                                    <p class="font-medium text-slate-300">
+                                        Drop a road image here
+                                    </p>
+                                    <p class="text-[11px] leading-4 text-slate-400">
+                                        JPEG / PNG • Max 10 MB
+                                    </p>
+                                    {% if filename %}
+                                        <p class="mt-1 text-[11px] text-emerald-300/90">
+                                            Last analyzed: {{ filename }}
+                                        </p>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <!-- Right side -->
+                            <div class="flex-1 flex flex-col justify-between gap-4">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-100 mb-1">
+                                        Upload from device
+                                    </p>
+                                    <p class="text-xs text-slate-300/80 mb-3">
+                                        Drag &amp; drop a file, or click
+                                        <span class="font-semibold text-emerald-300/90">browse</span> to select.
+                                        Flask will send the bytes directly to Gemini and render the hazards below.
+                                    </p>
+
+                                    <input
+                                        id="file-input"
+                                        name="file"
+                                        type="file"
+                                        accept=".png,.jpg,.jpeg"
+                                        class="hidden"
+                                        required
+                                    />
+
+                                    <div class="flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            id="browse-btn"
+                                            class="inline-flex items-center gap-2 text-xs font-medium px-4 py-2 rounded-full
+                                                   bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/30
+                                                   transition-transform hover:-translate-y-0.5 active:translate-y-0"
+                                        >
+                                            <span class="icon" data-lucide="upload-cloud"></span>
+                                            <span>Choose Image</span>
+                                        </button>
+
+                                        <button
+                                            type="submit"
+                                            class="inline-flex items-center gap-2 text-xs font-medium px-4 py-2 rounded-full
+                                                   bg-slate-900/80 border border-emerald-400/40 text-emerald-100
+                                                   hover:bg-slate-900 hover:border-emerald-300 transition-all
+                                                   shadow-[0_0_22px_rgba(16,185,129,0.22)]"
+                                        >
+                                            <span class="icon" data-lucide="radar"></span>
+                                            <span>Analyze &amp; Generate Report</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="grid sm:grid-cols-3 gap-3 text-[11px] text-slate-300/80">
+                                    <div class="rounded-xl bg-slate-900/70 border border-slate-700/70 p-3 flex items-start gap-2">
+                                        <span class="icon mt-0.5" data-lucide="waves"></span>
+                                        <div>
+                                            <p class="font-semibold text-slate-100 text-xs">Surface Defects</p>
+                                            <p class="mt-0.5 leading-snug">
+                                                Potholes, cracks, uneven patches &amp; drainage-related damage.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="rounded-xl bg-slate-900/70 border border-slate-700/70 p-3 flex items-start gap-2">
+                                        <span class="icon mt-0.5" data-lucide="traffic-cone"></span>
+                                        <div>
+                                            <p class="font-semibold text-slate-100 text-xs">Street Furniture</p>
+                                            <p class="mt-0.5 leading-snug">
+                                                Damaged lights, obstructed signs and safety elements.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="rounded-xl bg-slate-900/70 border border-slate-700/70 p-3 flex items-start gap-2">
+                                        <span class="icon mt-0.5" data-lucide="sparkles"></span>
+                                        <div>
+                                            <p class="font-semibold text-slate-100 text-xs">Structured Output</p>
+                                            <p class="mt-0.5 leading-snug">
+                                                Gemini returns strict JSON compatible with your Pydantic models.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+                    </form>
+                </div>
+
+                <!-- Map + quick stats -->
+                <aside class="glass p-4 sm:p-5 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-xs uppercase tracking-[0.2em] text-emerald-300/80">Live Geo View</p>
+                            <h3 class="text-lg font-semibold tracking-tight">Hazard Heat Map</h3>
+                        </div>
+                        <div class="text-right text-xs text-slate-300/80">
+                            <p>Total Hazards</p>
+                            <p class="text-emerald-300 font-mono text-sm">
+                                {% if report %}{{ report|length }}{% else %}0{% endif %}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        id="hazard-map"
+                        class="rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-950/80"
+                        data-hazards-count="{% if report %}{{ report|length }}{% else %}0{% endif %}"
+                    ></div>
+
+                    <div class="grid grid-cols-3 gap-3 mt-2 text-[11px]">
+                        <div class="rounded-xl bg-slate-900/70 border border-emerald-400/30 px-3 py-2.5">
+                            <p class="uppercase tracking-[0.18em] text-[10px] text-emerald-200/80">High</p>
+                            <p class="mt-1 font-semibold text-xs text-slate-50">
+                                {% if report %}
+                                    {{ report | selectattr("severity", "equalto", "High") | list | length }}
+                                {% else %}0{% endif %}
+                            </p>
+                        </div>
+                        <div class="rounded-xl bg-slate-900/70 border border-amber-400/30 px-3 py-2.5">
+                            <p class="uppercase tracking-[0.18em] text-[10px] text-amber-200/80">Medium</p>
+                            <p class="mt-1 font-semibold text-xs text-slate-50">
+                                {% if report %}
+                                    {{ report | selectattr("severity", "equalto", "Medium") | list | length }}
+                                {% else %}0{% endif %}
+                            </p>
+                        </div>
+                        <div class="rounded-xl bg-slate-900/70 border border-sky-400/30 px-3 py-2.5">
+                            <p class="uppercase tracking-[0.18em] text-[10px] text-sky-200/80">Low</p>
+                            <p class="mt-1 font-semibold text-xs text-slate-50">
+                                {% if report %}
+                                    {{ report | selectattr("severity", "equalto", "Low") | list | length }}
+                                {% else %}0{% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <!-- Report -->
+        <section class="mb-6">
+            <div class="glass p-4 sm:p-6 lg:p-7">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="text-lg sm:text-xl font-semibold tracking-tight flex items-center gap-2">
+                            AI Hazard Report
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        </h3>
+                        <p class="text-xs text-slate-300/80 max-w-2xl">
+                            Directly rendered from the JSON returned by Gemini through your
+                            <code class="font-mono text-[11px]">RoadHazardReport</code> schema.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-[10px] text-slate-300/80">
+                        <span class="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/70 font-mono">
+                            Backend:&nbsp;Flask
+                        </span>
+                        <span class="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/70 font-mono">
+                            Model:&nbsp;{{ 'gemini-2.5-flash' }}
+                        </span>
+                    </div>
+                </div>
+
+                {% if report %}
+                    <!-- If there are hazards -->
+                    <div class="space-y-5">
+                        <!-- Highlight the first hazard -->
+                        {% set first = report[0] %}
+                        <div class="rounded-2xl bg-slate-950/70 border border-emerald-500/40 p-4 sm:p-5">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-start gap-3">
+                                    <span class="mt-0.5 text-emerald-300" data-lucide="alert-triangle"></span>
+                                    <div>
+                                        <p class="text-xs uppercase tracking-[0.18em] text-emerald-200/80">
+                                            Primary Hazard
+                                        </p>
+                                        <p class="text-sm sm:text-base font-semibold text-slate-50">
+                                            {{ first.hazard_type }}
+                                        </p>
+                                        <p class="mt-1 text-xs text-slate-200 leading-relaxed">
+                                            {{ first.description }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="text-right text-xs">
+                                    {% if first.severity == 'High' %}
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full bg-rose-500/15 text-rose-100 border border-rose-500/50">
+                                            <span class="h-1.5 w-1.5 rounded-full bg-rose-400 mr-1.5"></span>
+                                            High Severity
+                                        </span>
+                                    {% elif first.severity == 'Medium' %}
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full bg-amber-500/15 text-amber-100 border border-amber-500/50">
+                                            <span class="h-1.5 w-1.5 rounded-full bg-amber-400 mr-1.5"></span>
+                                            Medium Severity
+                                        </span>
+                                    {% else %}
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-100 border border-emerald-500/50">
+                                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 mr-1.5"></span>
+                                            Low Severity
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- All hazards list -->
+                        <div class="rounded-2xl bg-slate-950/70 border border-slate-700/80 p-4 sm:p-5">
+                            <p class="text-xs uppercase tracking-[0.18em] text-slate-400 mb-3">
+                                All Detected Hazards ({{ report|length }})
+                            </p>
+                            <div class="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scroll">
+                                {% for hazard in report %}
+                                    <div class="border border-slate-700/80 rounded-xl px-3.5 py-3 flex gap-3 text-xs bg-slate-900/60">
+                                        <div class="mt-0.5">
+                                            <span class="h-2 w-2 rounded-full
+                                                {% if hazard.severity == 'High' %}
+                                                    bg-rose-400
+                                                {% elif hazard.severity == 'Medium' %}
+                                                    bg-amber-400
+                                                {% else %}
+                                                    bg-emerald-400
+                                                {% endif %}">
+                                            </span>
+                                        </div>
+                                        <div class="flex-1">
+                                            <div class="flex flex-wrap justify-between gap-2 mb-0.5">
+                                                <p class="font-semibold text-slate-50">
+                                                    {{ hazard.hazard_type }}
+                                                </p>
+                                                <span class="px-2 py-0.5 rounded-full border text-[11px]
+                                                    {% if hazard.severity == 'High' %}
+                                                        border-rose-400/60 text-rose-200 bg-rose-500/10
+                                                    {% elif hazard.severity == 'Medium' %}
+                                                        border-amber-400/60 text-amber-200 bg-amber-500/10
+                                                    {% else %}
+                                                        border-emerald-400/60 text-emerald-200 bg-emerald-500/10
+                                                    {% endif %}
+                                                ">
+                                                    {{ hazard.severity }} severity
+                                                </span>
+                                            </div>
+                                            <p class="text-slate-200 leading-relaxed">
+                                                {{ hazard.description }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <!-- No report yet -->
+                    <div class="rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/60 p-5 text-sm text-slate-300 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 text-slate-400" data-lucide="info"></span>
+                            <div>
+                                <p class="font-semibold text-slate-100">No analysis yet.</p>
+                                <p class="text-xs text-slate-300/90 max-w-xl">
+                                    Upload a road image from the panel above. The Flask endpoint will send raw bytes to
+                                    Gemini, parse the JSON into <code class="font-mono text-[11px]">hazards</code>,
+                                    and stream them into this UI.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            onclick="window.scrollTo({ top: 0, behavior: 'smooth' });"
+                            class="inline-flex items-center gap-2 text-[11px] font-medium px-3 py-1.5 rounded-full
+                                   bg-slate-900/80 border border-slate-600/80 hover:border-emerald-400/70
+                                   hover:text-emerald-200 transition-all"
+                        >
+                            <span class="icon" data-lucide="arrow-up-circle"></span>
+                            Go to Upload
+                        </button>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="mt-4 mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+            <p>
+                Built for hackathons •
+                <span class="text-slate-300">Made by M. Surya Sai &amp; Team</span>
+            </p>
+            <p class="flex items-center gap-2">
+                <span class="inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                Design language: Glass • Neon • Map-first
+            </p>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // Lucide icons
+        lucide.createIcons();
+
+        // Upload preview & drag-drop
+        const dropzone = document.getElementById("dropzone");
+        const fileInput = document.getElementById("file-input");
+        const browseBtn = document.getElementById("browse-btn");
+        const previewImg = document.getElementById("preview-image");
+        const previewPlaceholder = document.getElementById("preview-placeholder");
+
+        function handleFiles(files) {
+            if (!files || !files.length) return;
+            const file = files[0];
+            if (!file.type.startsWith("image/")) return;
+
+            const reader = new FileReader();
+            reader.onload = e => {
+                previewImg.src = e.target.result;
+                previewImg.classList.remove("hidden");
+                previewPlaceholder.classList.add("hidden");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        browseBtn.addEventListener("click", () => fileInput.click());
+        fileInput.addEventListener("change", e => handleFiles(e.target.files));
+
+        ["dragenter", "dragover"].forEach(eventName => {
+            dropzone.addEventListener(eventName, e => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add("dropzone-hover");
+            });
+        });
+
+        ["dragleave", "drop"].forEach(eventName => {
+            dropzone.addEventListener(eventName, e => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove("dropzone-hover");
+            });
+        });
+
+        dropzone.addEventListener("drop", e => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files && files.length) {
+                fileInput.files = files;
+                handleFiles(files);
+            }
+        });
+
+        // Leaflet Map
+        const mapEl = document.getElementById("hazard-map");
+        const count = parseInt(mapEl.dataset.hazardsCount || "0", 10);
+
+        // Default center (can be any city)
+        const baseLat = 17.385; // example: Hyderabad-ish
+        const baseLng = 78.486;
+        const map = L.map("hazard-map", { zoomControl: false }).setView([baseLat, baseLng], count > 0 ? 14 : 12);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors",
+        }).addTo(map);
+
+        if (count === 0) {
+            const marker = L.marker([baseLat, baseLng]).addTo(map);
+            marker.bindPopup("<b>No hazards mapped yet</b><br/>Upload an image to visualize detections.");
+        } else {
+            // Spread markers in a circle around the base point just for visualization
+            const radius = 0.01;
+            for (let i = 0; i < count; i++) {
+                const angle = (2 * Math.PI * i) / count;
+                const lat = baseLat + radius * Math.sin(angle);
+                const lng = baseLng + radius * Math.cos(angle);
+                const marker = L.marker([lat, lng]).addTo(map);
+                marker.bindPopup("Detected hazard #" + (i + 1));
+            }
+        }
+
+        // Logo breathing glow
+        const logo = document.getElementById("logo-icon");
+        let glow = 0;
+        setInterval(() => {
+            glow = (glow + 1) % 360;
+            logo.style.filter = `drop-shadow(0 0 10px hsla(${glow}, 80%, 60%, 0.9))`;
+        }, 80);
+    </script>
+</body>
+</html>

@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infrastructure Issue Detection System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .controls {
+            padding: 20px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .detection-options {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .detection-options label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        .detection-options input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .video-panel {
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .video-panel h3 {
+            background: #333;
+            color: white;
+            padding: 15px;
+            margin: 0;
+        }
+
+        #videoCanvas, #processedCanvas {
+            width: 100%;
+            display: block;
+            max-height: 600px;
+            object-fit: contain;
+        }
+
+        .results-panel {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 700px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .results-panel h3 {
+            margin-bottom: 15px;
+            color: #333;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        #resultsText {
+            flex: 1;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            min-height: 400px;
+        }
+
+        .status-bar {
+            background: #333;
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #28a745;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+
+        .success {
+            background: #d4edda;
+            color: #155724;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .file-input-label {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .file-input-label:hover {
+            background: #5568d3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏗️ Infrastructure Issue Detection System</h1>
+            <p>AI-Powered Road Infrastructure Analysis</p>
+        </div>
+
+        <div class="controls">
+            <div class="button-group">
+                <label for="imageInput" class="file-input-label">
+                    📷 Load Image
+                </label>
+                <input type="file" id="imageInput" accept="image/*">
+                
+                <label for="videoInput" class="file-input-label">
+                    🎥 Load Video
+                </label>
+                <input type="file" id="videoInput" accept="video/*">
+                
+                <button class="btn btn-success" id="startCameraBtn">
+                    📹 Live Camera
+                </button>
+                <button class="btn btn-danger" id="stopBtn" style="display: none;">
+                    ⏹ Stop
+                </button>
+                <button class="btn btn-secondary" id="saveResultsBtn">
+                    💾 Save Results
+                </button>
+            </div>
+
+            <div class="detection-options">
+                <label>
+                    <input type="checkbox" name="detection" value="potholes" checked>
+                    Potholes/Cracks
+                </label>
+                <label>
+                    <input type="checkbox" name="detection" value="streetlights" checked>
+                    Streetlights
+                </label>
+                <label>
+                    <input type="checkbox" name="detection" value="waterlogging" checked>
+                    Waterlogging
+                </label>
+                <label>
+                    <input type="checkbox" name="detection" value="traffic_signs" checked>
+                    Traffic Signs
+                </label>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="video-panel">
+                <h3>Video Feed</h3>
+                <canvas id="videoCanvas"></canvas>
+                <canvas id="processedCanvas" class="hidden"></canvas>
+            </div>
+
+            <div class="results-panel">
+                <h3>Detection Results</h3>
+                <div id="resultsText">Waiting for input...</div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span id="statusText">Ready</span>
+            </div>
+            <div id="timestamp"></div>
+        </div>
+    </div>
+
+    <script>
+        let videoStream = null;
+        let isProcessing = false;
+        let videoElement = null;
+        let canvas = null;
+        let ctx = null;
+        let processedCanvas = null;
+        let processedCtx = null;
+        let allDetections = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            canvas = document.getElementById('videoCanvas');
+            ctx = canvas.getContext('2d');
+            processedCanvas = document.getElementById('processedCanvas');
+            processedCtx = processedCanvas.getContext('2d');
+
+            // Event listeners
+            document.getElementById('imageInput').addEventListener('change', handleImageUpload);
+            document.getElementById('videoInput').addEventListener('change', handleVideoUpload);
+            document.getElementById('startCameraBtn').addEventListener('click', startCamera);
+            document.getElementById('stopBtn').addEventListener('click', stopProcessing);
+            document.getElementById('saveResultsBtn').addEventListener('click', saveResults);
+
+            updateTimestamp();
+            setInterval(updateTimestamp, 1000);
+        });
+
+        function updateTimestamp() {
+            document.getElementById('timestamp').textContent = new Date().toLocaleString();
+        }
+
+        function updateStatus(text) {
+            document.getElementById('statusText').textContent = text;
+        }
+
+        function getEnabledDetections() {
+            const checkboxes = document.querySelectorAll('input[name="detection"]:checked');
+            return Array.from(checkboxes).map(cb => cb.value);
+        }
+
+        async function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            stopProcessing();
+            updateStatus('Processing image...');
+
+            const formData = new FormData();
+            formData.append('file', file);
+            getEnabledDetections().forEach(det => formData.append('detections[]', det));
+
+            try {
+                const response = await fetch('/process_image', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayProcessedImage(data.image);
+                    displayResults(data.detections, data.timestamp);
+                    updateStatus('Image processed successfully');
+                } else {
+                    showError(data.error || 'Failed to process image');
+                    updateStatus('Error processing image');
+                }
+            } catch (error) {
+                showError('Error: ' + error.message);
+                updateStatus('Error');
+            }
+        }
+
+        async function handleVideoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            stopProcessing();
+            updateStatus('Loading video...');
+
+            // Create video element
+            videoElement = document.createElement('video');
+            videoElement.src = URL.createObjectURL(file);
+            videoElement.autoplay = true;
+            videoElement.muted = true;
+            videoElement.loop = true;
+
+            videoElement.addEventListener('loadedmetadata', () => {
+                canvas.width = videoElement.videoWidth;
+                canvas.height = videoElement.videoHeight;
+                processedCanvas.width = videoElement.videoWidth;
+                processedCanvas.height = videoElement.videoHeight;
+                processVideo();
+            });
+
+            videoElement.play();
+        }
+
+        async function startCamera() {
+            try {
+                videoStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 1280, height: 720 } 
+                });
+
+                videoElement = document.createElement('video');
+                videoElement.srcObject = videoStream;
+                videoElement.autoplay = true;
+                videoElement.muted = true;
+
+                videoElement.addEventListener('loadedmetadata', () => {
+                    canvas.width = videoElement.videoWidth;
+                    canvas.height = videoElement.videoHeight;
+                    processedCanvas.width = videoElement.videoWidth;
+                    processedCanvas.height = videoElement.videoHeight;
+                    
+                    document.getElementById('startCameraBtn').style.display = 'none';
+                    document.getElementById('stopBtn').style.display = 'inline-block';
+                    updateStatus('Live camera active');
+                    processVideo();
+                });
+
+                videoElement.play();
+            } catch (error) {
+                showError('Could not access camera: ' + error.message);
+                updateStatus('Camera error');
+            }
+        }
+
+        async function processVideo() {
+            if (!videoElement || videoElement.readyState !== videoElement.HAVE_ENOUGH_DATA) {
+                if (videoStream || videoElement) {
+                    requestAnimationFrame(processVideo);
+                }
+                return;
+            }
+
+            // Draw current frame to canvas
+            ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+
+            // Capture frame and send for processing
+            const frameData = canvas.toDataURL('image/jpeg', 0.8);
+            
+            if (!isProcessing) {
+                isProcessing = true;
+                processFrame(frameData);
+            }
+
+            requestAnimationFrame(processVideo);
+        }
+
+        async function processFrame(frameData) {
+            try {
+                const enabled = getEnabledDetections();
+                const response = await fetch('/process_frame', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        frame: frameData,
+                        detections: enabled
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayProcessedImage(data.image);
+                    if (data.detections && data.detections.length > 0) {
+                        displayResults(data.detections, new Date().toLocaleString());
+                    }
+                }
+
+                isProcessing = false;
+            } catch (error) {
+                console.error('Error processing frame:', error);
+                isProcessing = false;
+            }
+        }
+
+        function displayProcessedImage(imageBase64) {
+            const img = new Image();
+            img.onload = function() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            };
+            img.src = 'data:image/jpeg;base64,' + imageBase64;
+        }
+
+        function displayResults(detections, timestamp) {
+            const resultsDiv = document.getElementById('resultsText');
+            
+            if (detections.length === 0) {
+                resultsDiv.innerHTML += `<div style="color: #28a745; margin-top: 10px;">[${timestamp}] No issues detected</div>`;
+                return;
+            }
+
+            let html = `<div style="margin-top: 10px;"><strong>[${timestamp}]</strong><br>`;
+            html += `Detected ${detections.length} issue(s):<br><br>`;
+
+            detections.forEach((det, index) => {
+                html += `${index + 1}. <strong>${det.type}</strong><br>`;
+                html += `&nbsp;&nbsp;Confidence: ${(det.confidence * 100).toFixed(1)}%<br>`;
+                html += `&nbsp;&nbsp;Location: ${det.bbox.join(', ')}<br><br>`;
+            });
+
+            html += '</div>';
+            resultsDiv.innerHTML += html;
+            resultsDiv.scrollTop = resultsDiv.scrollHeight;
+
+            // Store for saving
+            allDetections.push({ timestamp, detections });
+        }
+
+        function stopProcessing() {
+            if (videoStream) {
+                videoStream.getTracks().forEach(track => track.stop());
+                videoStream = null;
+            }
+
+            if (videoElement) {
+                videoElement.pause();
+                videoElement.srcObject = null;
+                videoElement = null;
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            document.getElementById('startCameraBtn').style.display = 'inline-block';
+            document.getElementById('stopBtn').style.display = 'none';
+            updateStatus('Stopped');
+        }
+
+        async function saveResults() {
+            const resultsText = document.getElementById('resultsText').innerText;
+            
+            if (!resultsText || resultsText === 'Waiting for input...') {
+                alert('No results to save');
+                return;
+            }
+
+            try {
+                const response = await fetch('/save_results', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        results: resultsText
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    alert('Results saved successfully as ' + data.filename);
+                    updateStatus('Results saved');
+                } else {
+                    alert('Error saving results: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        function showError(message) {
+            const resultsDiv = document.getElementById('resultsText');
+            resultsDiv.innerHTML = `<div class="error">${message}</div>`;
+        }
+    </script>
+</body>
+</html>
+
+
